@@ -1,0 +1,119 @@
+#!/usr/bin/env python3
+"""Site Audit checks exported website HTML and saved HTTP response headers offline.
+
+It flags insecure form submissions and resource URLs, missing security headers,
+and cookie settings that need review.
+"""
+
+import argparse
+import json
+import sys
+from html.parser import HTMLParser
+from pathlib import Path
+
+
+class HTMLAudit(HTMLParser):
+    def __init__(self, report, https):
+        super().__init__()
+        self.report = report
+        self.https = https
+        self.form_method = None
+
+    def handle_starttag(self, tag, attributes):
+        attrs = dict(reversed(attributes))
+        line, _ = self.getpos()
+        if tag == "form":
+            self.form_method = (attrs.get("method") or "get").lower()
+        if tag == "input" and (attrs.get("type") or "").lower() == "password":
+            if self.form_method not in {None, "post", "dialog"}:
+                self.report("PASSWORD_GET", "Use POST to keep passwords out of URLs.", line)
+
+        if self.https and tag in {"script", "iframe", "form"}:
+            attribute = "action" if tag == "form" else "src"
+            if (attrs.get(attribute) or "").strip().lower().startswith("http://"):
+                self.report("INSECURE_URL", f"Use HTTPS for this {tag} element.", line)
+
+    def handle_endtag(self, tag):
+        if tag == "form":
+            self.form_method = None
+
+
+def audit_headers(contents, report, https):
+    headers = {}
+    for line in contents.strip().splitlines():
+        if line.startswith("HTTP/"):
+            continue
+        if not line.strip():
+            break
+        name, separator, value = line.partition(":")
+        if not separator or not name.strip():
+            raise ValueError("expected HTTP response headers")
+        headers.setdefault(name.strip().lower(), []).append(value.strip())
+
+    if not headers:
+        raise ValueError("expected HTTP response headers")
+    if not any(headers.get("content-security-policy", [])):
+        report("CSP_MISSING", "Set an enforced Content-Security-Policy for this HTML response.")
+    if "nosniff" not in [value.lower() for value in headers.get("x-content-type-options", [])]:
+        report("NOSNIFF_MISSING", "Set X-Content-Type-Options to nosniff.")
+    if https and not any(headers.get("strict-transport-security", [])):
+        report("HSTS_MISSING", "Review Strict-Transport-Security for this HTTPS deployment.")
+    for number, cookie in enumerate(headers.get("set-cookie", []), start=1):
+        flags = {field.partition("=")[0].strip().lower() for field in cookie.split(";")[1:]}
+        if https and "secure" not in flags:
+            report("COOKIE_SECURE_MISSING", f"Review the Secure flag on Set-Cookie header {number}.")
+        if "httponly" not in flags:
+            report("COOKIE_HTTPONLY_REVIEW", f"Use HttpOnly on Set-Cookie header {number} if scripts do not need access.")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("html", nargs="*", type=Path, help="local HTML files or directories")
+    parser.add_argument("--headers", type=Path, action="append", default=[],
+                        help="saved headers from one HTML response, repeatable")
+    parser.add_argument("--https", action="store_true", help="enable HTTPS-specific checks")
+    parser.add_argument("--json", action="store_true", help="emit JSON findings")
+    args = parser.parse_args()
+    findings = []
+    path = None
+
+    def report(rule, message, line=None):
+        findings.append(dict(file=str(path), line=line, rule=rule, message=message))
+
+    try:
+        files = set()
+        for entry in args.html:
+            if entry.is_dir():
+                files.update(path for path in entry.rglob("*")
+                             if path.suffix.lower() in {".html", ".htm"} and path.is_file())
+            else:
+                files.add(entry)
+        if not files and not args.headers:
+            parser.error("provide local HTML or saved response headers")
+        for path in sorted(files):
+            audit = HTMLAudit(report, args.https)
+            audit.feed(path.read_text(encoding="utf-8", errors="replace"))
+            audit.close()
+        for path in args.headers:
+            audit_headers(path.read_text(encoding="utf-8", errors="replace"), report, args.https)
+    except (OSError, ValueError) as error:
+        print(f"{path}: {error}", file=sys.stderr)
+        return 2
+
+    if args.json:
+        print(json.dumps(findings, indent=2))
+    else:
+        for finding in findings:
+            location = finding["file"]
+            if finding["line"] is not None:
+                location += f':{finding["line"]}'
+            print(f'{location} [{finding["rule"]}] {finding["message"]}')
+        print(
+            f"Checked {len(files)} HTML file(s) and {len(args.headers)} saved response(s). "
+            f"{len(findings)} finding(s)."
+        )
+    return int(bool(findings))
+
+
+if __name__ == "__main__":
+    sys.exit(main())

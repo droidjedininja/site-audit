@@ -1,0 +1,32 @@
+# Site Audit
+
+Site Audit is an offline command-line tool that checks exported website HTML and saved HTTP response headers for common security issues. It uses Python 3 and the standard library.
+
+## Run locally
+
+From the repository directory, run `python3 site_audit.py --help` to see the available options. Pass an HTML file or the folder containing your site's generated HTML. Use `--https` if the site is deployed over HTTPS.
+
+```bash
+python3 site_audit.py ./dist --https
+```
+
+Site Audit checks `.html` and `.htm` files recursively when given a directory. To review headers too, pass a text file containing the headers from one HTML response. Repeat `--headers` for additional responses.
+
+```bash
+python3 site_audit.py ./dist --https --headers home-headers.txt
+```
+
+## Checks and results
+
+- HTML checks flag password fields inside forms that use GET. With `--https`, they also flag HTTP script sources, iframe sources, and form actions.
+- Response checks flag missing Content Security Policy and `X-Content-Type-Options: nosniff`, and flag cookies without `HttpOnly` for review. With `--https`, they also check for HSTS and the `Secure` cookie flag.
+
+Text output shows the audit counts and each finding's location and suggested fix. Add `--json` to emit a JSON array of findings.
+
+| Exit code | Meaning |
+| --- | --- |
+| `0` | Audit completed without findings |
+| `1` | Audit completed with findings |
+| `2` | Invalid arguments or an input error |
+
+Coverage depends on the files you provide. For pages rendered by JavaScript, supply saved rendered HTML if you want to check the generated markup.

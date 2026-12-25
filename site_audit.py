@@ -29,9 +29,11 @@ class HTMLAudit(HTMLParser):
             if self.form_method not in {None, "post", "dialog"}:
                 self.report("PASSWORD_GET", "Use POST to keep passwords out of URLs.", line)
 
-        if self.https and tag in {"script", "iframe", "form"}:
-            attribute = "action" if tag == "form" else "src"
-            if (attrs.get(attribute) or "").strip().lower().startswith("http://"):
+        if self.https:
+            attribute = {"script": "src", "iframe": "src", "form": "action"}.get(tag)
+            if tag == "link" and "stylesheet" in (attrs.get("rel") or "").lower().split():
+                attribute = "href"
+            if attribute and (attrs.get(attribute) or "").strip().lower().startswith("http://"):
                 self.report("INSECURE_URL", f"Use HTTPS for this {tag} element.", line)
 
     def handle_endtag(self, tag):

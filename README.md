@@ -35,4 +35,4 @@ Text output shows the audit counts and each finding's location and suggested fix
 
 Coverage depends on the files you provide. For pages rendered by JavaScript, supply saved rendered HTML if you want to check the generated markup.
 
-Copyright © 2026 Freddie. All rights reserved.
+Copyright © 2026 digitaldefensehq. All rights reserved.

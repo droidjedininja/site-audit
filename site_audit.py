@@ -39,6 +39,18 @@ class HTMLAudit(HTMLParser):
             self.form_method = None
 
 
+def has_frame_ancestors(policies):
+    for header in policies:
+        for policy in header.split(","):
+            for directive in policy.split(";"):
+                words = directive.split()
+                if words and words[0].lower() == "frame-ancestors":
+                    if words[1:] and "*" not in words[1:]:
+                        return True
+                    break
+    return False
+
+
 def audit_headers(contents, report, https):
     headers = {}
     for line in contents.strip().splitlines():
@@ -57,6 +69,15 @@ def audit_headers(contents, report, https):
         report("CSP_MISSING", "Set an enforced Content-Security-Policy for this HTML response.")
     if "nosniff" not in [value.lower() for value in headers.get("x-content-type-options", [])]:
         report("NOSNIFF_MISSING", "Set X-Content-Type-Options to nosniff.")
+    frame_options = {
+        option.strip().upper()
+        for header in headers.get("x-frame-options", [])
+        for option in header.split(",")
+    }
+    if frame_options not in ({"DENY"}, {"SAMEORIGIN"}) and not has_frame_ancestors(
+        headers.get("content-security-policy", [])
+    ):
+        report("FRAMING_REVIEW", "Review framing protection. Set CSP frame-ancestors or a valid X-Frame-Options value.")
     if https:
         hsts = headers.get("strict-transport-security", [""])[0]
         if not hsts:

@@ -7,6 +7,7 @@ and cookie settings that need review.
 
 import argparse
 import json
+import re
 import sys
 from html.parser import HTMLParser
 from pathlib import Path
@@ -56,8 +57,20 @@ def audit_headers(contents, report, https):
         report("CSP_MISSING", "Set an enforced Content-Security-Policy for this HTML response.")
     if "nosniff" not in [value.lower() for value in headers.get("x-content-type-options", [])]:
         report("NOSNIFF_MISSING", "Set X-Content-Type-Options to nosniff.")
-    if https and not any(headers.get("strict-transport-security", [])):
-        report("HSTS_MISSING", "Review Strict-Transport-Security for this HTTPS deployment.")
+    if https:
+        hsts = headers.get("strict-transport-security", [""])[0]
+        if not hsts:
+            report("HSTS_MISSING", "Review Strict-Transport-Security for this HTTPS deployment.")
+        else:
+            max_ages = []
+            for directive in hsts.split(";"):
+                name, _, value = directive.partition("=")
+                if name.strip().lower() == "max-age":
+                    max_ages.append(value.strip())
+            if len(max_ages) != 1 or not re.fullmatch(r'[0-9]+|"[0-9]+"', max_ages[0]):
+                report("HSTS_INVALID", "Set exactly one HSTS max-age directive with a valid number of seconds.")
+            elif not max_ages[0].strip('"').strip("0"):
+                report("HSTS_DISABLED", "Use a positive HSTS max-age to enable the policy.")
     for number, cookie in enumerate(headers.get("set-cookie", []), start=1):
         flags = {field.partition("=")[0].strip().lower() for field in cookie.split(";")[1:]}
         if https and "secure" not in flags:

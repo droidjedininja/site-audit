@@ -12,7 +12,7 @@ From the repository directory, run `python3 site_audit.py --help` to see the ava
 python3 site_audit.py ./dist --https
 ```
 
-Site Audit checks `.html` and `.htm` files recursively when given a directory. To review headers too, pass a text file containing the headers from one HTML response. Repeat `--headers` for additional responses.
+Site Audit checks `.html` and `.htm` files recursively when given a directory. To review headers too, pass a text file containing the headers from an HTML response. If the file contains consecutive HTTP responses, such as a redirect chain, the audit uses the final response. Repeat `--headers` for additional files.
 
 ```bash
 python3 site_audit.py ./dist --https --headers home-headers.txt

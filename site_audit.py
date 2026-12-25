@@ -51,20 +51,33 @@ def has_frame_ancestors(policies):
     return False
 
 
-def audit_headers(contents, report, https):
+def parse_response_headers(contents):
+    blocks = re.split(r"\n[ \t]*\n", contents.strip().replace("\r\n", "\n"))
+    status_line = re.compile(r"HTTP/\d+(?:\.\d+)?[ \t]+\d{3}(?:[ \t].*)?")
+    lines = blocks[0].splitlines()
+    has_status = bool(lines and status_line.fullmatch(lines[0]))
+    if has_status:
+        for block in blocks[1:]:
+            next_lines = block.lstrip("\n").splitlines()
+            if not next_lines or not status_line.fullmatch(next_lines[0]):
+                break
+            lines = next_lines
+        lines = lines[1:]
+
     headers = {}
-    for line in contents.strip().splitlines():
-        if line.startswith("HTTP/"):
-            continue
-        if not line.strip():
-            break
+    for line in lines:
         name, separator, value = line.partition(":")
         if not separator or not name.strip():
             raise ValueError("expected HTTP response headers")
         headers.setdefault(name.strip().lower(), []).append(value.strip())
 
-    if not headers:
+    if not headers and not has_status:
         raise ValueError("expected HTTP response headers")
+    return headers
+
+
+def audit_headers(contents, report, https):
+    headers = parse_response_headers(contents)
     if not any(headers.get("content-security-policy", [])):
         report("CSP_MISSING", "Set an enforced Content-Security-Policy for this HTML response.")
     if "nosniff" not in [value.lower() for value in headers.get("x-content-type-options", [])]:
@@ -112,7 +125,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("html", nargs="*", type=Path, help="local HTML files or directories")
     parser.add_argument("--headers", type=Path, action="append", default=[],
-                        help="saved headers from one HTML response, repeatable")
+                        help="saved headers from an HTML response or redirect chain, repeatable")
     parser.add_argument("--https", action="store_true", help="enable HTTPS-specific checks")
     parser.add_argument("--json", action="store_true", help="emit JSON findings")
     args = parser.parse_args()

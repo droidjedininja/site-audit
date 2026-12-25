@@ -1,5 +1,7 @@
 # Site Audit
 
+<img src="assets/site-audit-logo.png" alt="Site Audit logo" width="144">
+
 Site Audit is an offline command-line tool that checks exported website HTML and saved HTTP response headers for common security issues. It uses Python 3 and the standard library.
 
 ## Run locally

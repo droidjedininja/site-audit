@@ -72,11 +72,19 @@ def audit_headers(contents, report, https):
             elif not max_ages[0].strip('"').strip("0"):
                 report("HSTS_DISABLED", "Use a positive HSTS max-age to enable the policy.")
     for number, cookie in enumerate(headers.get("set-cookie", []), start=1):
-        flags = {field.partition("=")[0].strip().lower() for field in cookie.split(";")[1:]}
-        if https and "secure" not in flags:
+        flags = {}
+        for field in cookie.split(";")[1:]:
+            name, _, value = field.partition("=")
+            flags[name.strip().lower()] = value.strip().lower()
+        same_site = flags.get("samesite")
+        if (https or same_site == "none") and "secure" not in flags:
             report("COOKIE_SECURE_MISSING", f"Review the Secure flag on Set-Cookie header {number}.")
         if "httponly" not in flags:
             report("COOKIE_HTTPONLY_REVIEW", f"Use HttpOnly on Set-Cookie header {number} if scripts do not need access.")
+        if same_site is None:
+            report("COOKIE_SAMESITE_REVIEW", f"Choose an explicit SameSite policy for Set-Cookie header {number}.")
+        elif same_site not in {"strict", "lax", "none"}:
+            report("COOKIE_SAMESITE_INVALID", f"Use Strict, Lax, or None for SameSite on Set-Cookie header {number}.")
 
 
 def main():

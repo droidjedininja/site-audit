@@ -20,6 +20,7 @@ python3 site_audit.py ./dist --https --headers home-headers.txt
 
 - HTML checks flag password fields inside forms that use GET. With `--https`, they also flag HTTP script sources, iframe sources, and form actions.
 - Response checks flag missing Content Security Policy and `X-Content-Type-Options: nosniff`, and flag cookies without `HttpOnly` for review. With `--https`, they also flag missing HSTS, missing or invalid HSTS `max-age`, zero HSTS `max-age`, and cookies without the `Secure` flag.
+- Cookie checks flag missing or invalid `SameSite` settings and require `Secure` for cookies that specify `SameSite=None`, even without `--https`.
 
 Text output shows the audit counts and each finding's location and suggested fix. Add `--json` to emit a JSON array of findings.
 

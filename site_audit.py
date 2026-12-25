@@ -147,10 +147,10 @@ def main():
             parser.error("provide local HTML or saved response headers")
         for path in sorted(files):
             audit = HTMLAudit(report, args.https)
-            audit.feed(path.read_text(encoding="utf-8", errors="replace"))
+            audit.feed(path.read_text(encoding="utf-8-sig", errors="replace"))
             audit.close()
         for path in args.headers:
-            audit_headers(path.read_text(encoding="utf-8", errors="replace"), report, args.https)
+            audit_headers(path.read_text(encoding="utf-8-sig", errors="replace"), report, args.https)
     except (OSError, ValueError) as error:
         print(f"{path}: {error}", file=sys.stderr)
         return 2

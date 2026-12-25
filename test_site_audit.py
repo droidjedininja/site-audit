@@ -18,21 +18,25 @@ class SavedResponseTests(unittest.TestCase):
             "X-Frame-Options: DENY\r\n"
             "Strict-Transport-Security: max-age=31536000\r\n"
         )
-        with tempfile.TemporaryDirectory() as directory:
-            headers = Path(directory) / "headers.txt"
-            headers.write_bytes(response_blocks.encode("ascii"))
-            result = subprocess.run(
-                [
-                    sys.executable,
-                    str(Path(__file__).with_name("site_audit.py")),
-                    "--headers",
-                    str(headers),
-                    "--https",
-                    "--json",
-                ],
-                capture_output=True,
-                text=True,
-            )
+        for encoding in ("utf-8", "utf-8-sig"):
+            with self.subTest(encoding=encoding), tempfile.TemporaryDirectory() as directory:
+                headers = Path(directory) / "headers.txt"
+                headers.write_bytes(response_blocks.encode(encoding))
+                result = subprocess.run(
+                    [
+                        sys.executable,
+                        str(Path(__file__).with_name("site_audit.py")),
+                        "--headers",
+                        str(headers),
+                        "--https",
+                        "--json",
+                    ],
+                    capture_output=True,
+                    text=True,
+                )
 
-        self.assertEqual(result.returncode, 1, result.stderr)
-        self.assertEqual([finding["rule"] for finding in json.loads(result.stdout)], ["CSP_MISSING"])
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertEqual(
+                    [finding["rule"] for finding in json.loads(result.stdout)],
+                    ["CSP_MISSING"],
+                )
